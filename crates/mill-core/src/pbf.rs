@@ -202,9 +202,9 @@ fn ball_boundary_particles(balls: &Balls, dx: f32) -> Vec<Vec2> {
         })
         .collect();
     let mut position = Vec::with_capacity(balls.len() * count_per_ball as usize);
-    for b in 0..balls.len() {
+    for &center in &balls.x {
         for &offset in &offsets {
-            position.push(balls.x[b] + offset);
+            position.push(center + offset);
         }
     }
     position
