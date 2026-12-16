@@ -143,5 +143,11 @@ python run.py
 ```
 
 Options: `--port N` (default 8765; falls back to a free port if busy), `--no-browser`. Only the
-standard library is used. Maintainers can build the bundle locally (needs Rust + Node.js) with
+standard library is used.
+
+Updating: `python-latest` is rebuilt on every push to `main`, but neither route picks it up on its
+own. The wheel keeps the same version number, so a plain `pip install <url>` reports "already
+satisfied"; reinstall with
+`pip install --force-reinstall --no-cache-dir <wheel url above>`. With `run.py`, the bundle is only
+downloaded when `python/milldynamics/static/` is missing; delete that folder to fetch the latest one. Maintainers can build the bundle locally (needs Rust + Node.js) with
 `python scripts/bundle_python.py`.
