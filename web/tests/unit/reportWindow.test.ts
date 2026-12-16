@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { windowSecondsFromRevs } from "../../src/report/window";
+import { describeReportWindow, windowSecondsFromRevs } from "../../src/report/window";
 
 describe("windowSecondsFromRevs", () => {
   it("converts revolutions to seconds at the given rpm", () => {
@@ -36,5 +36,19 @@ describe("windowSecondsFromRevs", () => {
     for (const rpm of [null, 0, -5, Number.NaN]) {
       expect(windowSecondsFromRevs(4, 8, rpm)).toEqual({ valid: false, warmupS: 0, endS: 0 });
     }
+  });
+});
+
+describe("describeReportWindow", () => {
+  it("counts warm-up and end from the start of the run when there was no restart", () => {
+    const text = describeReportWindow(windowSecondsFromRevs(4, 8, 100), 0, 4, 8, 100);
+    expect(text.setting).toBe("warm-up 4.0 rev (2.4 s), end 12.0 rev (7.2 s) at 100.0 rpm");
+    expect(text.restartNote).toBeNull();
+  });
+
+  it("subtracts the origin and states the restart", () => {
+    const text = describeReportWindow(windowSecondsFromRevs(4, 8, 100, 24.9), 24.9, 4, 8, 100);
+    expect(text.setting).toBe("warm-up 4.0 rev (2.4 s), end 12.0 rev (7.2 s) at 100.0 rpm");
+    expect(text.restartNote).toContain("restarted at t = 24.9 s");
   });
 });

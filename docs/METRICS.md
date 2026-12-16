@@ -221,10 +221,12 @@ default 4, then *Measure (rev)*, default 8, so the window ends at `(warm-up + me
 (12 rev = 7.2 s at the default 100 rpm). Measure = 0 or empty disables the end.
 
 **Hot-applied parameter changes.** Changing parameters while the simulation runs (without a reset)
-restarts the *measurement*, not the simulation: the metrics history, the report aggregator and the
+restarts the *measurement*, not the simulation: the report aggregator and the
 report window start fresh from the sim time at which the worker applied the change (`origin`), so the
 window becomes `[origin + warm-up, origin + warm-up + measure]` and a report never mixes two regimes.
 A change of only `simulation.time_scale` (playback speed) does not restart it. A full reset uses origin 0.
+The sparkline/CSV history is kept, and the PDF states the restart time and counts its warm-up and end
+from it.
 
 **Why revolutions.** The charge needs at least ~4 revolutions to reach its steady state (the same
 default and 5 %/rev drift criterion as the Batch section below), and the motion repeats per revolution,

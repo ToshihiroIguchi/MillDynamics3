@@ -45,8 +45,8 @@ export interface MetricsPanel {
   update(state: AppState, fps: number, nowMs: number): void;
   reset(): void;
   /**
-   * Restarts the *measurement* (history, report aggregator, report window) without touching the
-   * simulation: called when hot-applied parameters changed the physics. The report window becomes
+   * Restarts the *measurement* (report aggregator and report window; the CSV history is kept)
+   * without touching the simulation: called when hot-applied parameters changed the physics. The report window becomes
    * [originSimTime + warm-up, originSimTime + warm-up + measure].
    */
   restartMeasurement(originSimTime: number): void;
@@ -353,10 +353,6 @@ export function createMetricsPanel(
   // Sim time at which the current measurement started (0 = from the simulation start). The report
   // window is [origin + warm-up, origin + warm-up + measure].
   let measurementOriginS = 0;
-  // After a measurement restart, frames may still carry the pre-restart (throttled) metrics object:
-  // skip history/aggregation until a different object arrives.
-  let awaitingFreshMetrics = false;
-  let staleMetrics: AppState["metrics"] = null;
   let latestState: AppState | null = null;
   let latestRpm: number | null = null;
   // Rpm the aggregator window was last computed for (recomputed when the drum speed changes).
@@ -405,6 +401,7 @@ export function createMetricsPanel(
       warmupRev: Number(reportWarmupInput.value),
       measureRev: Number(reportEndTimeInput.value),
       rpm: windowRpm,
+      originS: measurementOriginS,
       params: state.params,
       aggregator: reportAggregator,
       impactEnergyHistogram: reportAggregator.windowHistogram() ?? state.metrics?.impact_energy_histogram,
@@ -723,9 +720,7 @@ export function createMetricsPanel(
     // collision_rate while coarse-grained) is sampled as `null`, so its sparkline/CSV column shows
     // a gap/empty cell rather than a value that can't be compared to a real mill.
     latestValues = values;
-    const staleSample = awaitingFreshMetrics && state.metrics === staleMetrics;
-    if (awaitingFreshMetrics && !staleSample) awaitingFreshMetrics = false;
-    if (!staleSample) history.push(state.simTime, values);
+    history.push(state.simTime, values);
     lastSimTime = state.simTime;
     exportButton.disabled = history.length === 0;
     latestState = state;
@@ -912,8 +907,6 @@ export function createMetricsPanel(
       windowComplete = false;
       clearEndSnapshot();
       lastAggregatedMetrics = null;
-      awaitingFreshMetrics = false;
-      staleMetrics = null;
       restartNote.hidden = true;
       if (measurementOriginS !== 0) {
         measurementOriginS = 0;
@@ -925,17 +918,17 @@ export function createMetricsPanel(
       refreshReportUi();
     },
     restartMeasurement(originSimTime: number): void {
-      history.reset();
+      // Only the report statistics restart. The CSV/sparkline history is a time series, not an
+      // average, so it is kept.
       reportAggregator.reset();
       measurementOriginS = Number.isFinite(originSimTime) && originSimTime > 0 ? originSimTime : 0;
-      // The next frames may still carry the metrics object produced before the change.
-      staleMetrics = latestState?.metrics ?? null;
-      lastAggregatedMetrics = staleMetrics;
-      awaitingFreshMetrics = true;
+      // The next frames may still carry the (throttled) metrics object produced before the change:
+      // mark it as already aggregated.
+      lastAggregatedMetrics = latestState?.metrics ?? null;
       applyWindowInputs(); // re-arms the end trigger, recomputes the window from the new origin
       windowComplete = false;
       clearEndSnapshot();
-      restartNote.textContent = `Measurement restarted at t = ${measurementOriginS.toFixed(1)} s (parameters changed while running)`;
+      restartNote.textContent = `Measurement restarted at t = ${measurementOriginS.toFixed(1)} s (parameters changed while running); CSV history is kept.`;
       restartNote.hidden = false;
       refreshReportUi();
     },

@@ -24,6 +24,7 @@ import type { ParamsJson } from "../protocol";
 import { versionLine } from "../version";
 import type { ReportAggregator } from "./aggregator";
 import { modelBasisLines, numericsLines } from "./assumptions";
+import { describeReportWindow } from "./window";
 
 const PAGE_MARGIN_MM = 14;
 const PAGE_WIDTH_MM = 210; // A4 portrait
@@ -377,6 +378,9 @@ export interface ReportInput {
   warmupRev?: number;
   measureRev?: number;
   rpm?: number | null;
+  /** Sim time at which the measurement started (a restart after a hot parameter change); 0 or
+   * absent = the start of the run. */
+  originS?: number;
 }
 
 /** The headline results block's metric ids, in display order -- a subset of
@@ -433,28 +437,23 @@ export function buildReportPdf(input: ReportInput): jsPDF {
 
   const hasWindow = aggregator.startTime !== null && aggregator.endTime !== null;
   const win = aggregator.getWindow();
-  const endText = win.endS > 0 ? `${win.endS.toFixed(1)} s` : "none";
-  const revsKnown =
-    input.warmupRev !== undefined &&
-    input.measureRev !== undefined &&
-    Number.isFinite(input.warmupRev) &&
-    Number.isFinite(input.measureRev) &&
-    input.rpm !== undefined &&
-    input.rpm !== null &&
-    input.rpm > 0;
-  const windowSetting = revsKnown
-    ? `warm-up ${input.warmupRev!.toFixed(1)} rev (${win.warmupS.toFixed(1)} s), end ` +
-      (win.endS > 0
-        ? `${(input.warmupRev! + input.measureRev!).toFixed(1)} rev (${endText})`
-        : "none") +
-      ` at ${input.rpm!.toFixed(1)} rpm`
-    : `warm-up ${win.warmupS.toFixed(1)} s, end ${endText}`;
+  const { setting: windowSetting, restartNote } = describeReportWindow(
+    win,
+    input.originS,
+    input.warmupRev,
+    input.measureRev,
+    input.rpm,
+  );
   const windowText = hasWindow
     ? `Report window (${windowSetting}): t =${aggregator.startTime!.toFixed(1)} s -> ${aggregator.endTime!.toFixed(1)} s ` +
       `(duration ${(aggregator.endTime! - aggregator.startTime!).toFixed(1)} s, ${aggregator.samples} samples)`
     : `Report window (${windowSetting}): no data aggregated yet`;
   doc.text(windowText, PAGE_MARGIN_MM, cursor.y);
   cursor.y += 5;
+  if (restartNote) {
+    doc.text(restartNote, PAGE_MARGIN_MM, cursor.y);
+    cursor.y += 5;
+  }
   doc.text(`Sim time at generation: ${simTimeAtGeneration.toFixed(1)} s`, PAGE_MARGIN_MM, cursor.y);
   cursor.y += 5;
   doc.text(`Software: ${versionLine()}`, PAGE_MARGIN_MM, cursor.y);

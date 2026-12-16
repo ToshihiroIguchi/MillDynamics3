@@ -170,16 +170,6 @@ export const SCHEMA: FieldSchema[] = [
   { path: "simulation.seed", group: "Numerical accuracy", label: "Random seed", type: "number", min: 0, max: 1_000_000_000, step: 1, resetRequired: true, advanced: true, help: "Seed for the initial random ball placement. The same parameters and seed reproduce the same run." },
 ];
 
-/**
- * Whether applying `newParams` over `oldParams` needs a full simulation reset (`InitMessage`)
- * rather than a hot apply (`SetParamsMessage`) -- true if any field marked `resetRequired: true`
- * in `SCHEMA` actually changed value. Returns the *label* of the first such field found (for a
- * status message naming the cause), or `null` if every changed field can be hot-applied.
- *
- * Deliberately walks `SCHEMA`, not a generic deep-diff of the two param trees: fields not exposed
- * in the UI (e.g. `simulation.pbf_iterations`, `slurry.rheology`) cannot have changed via this panel,
- * and a generic diff would have no `resetRequired` annotation for them to consult anyway.
- */
 function deepEqualIgnoring(a: unknown, b: unknown, ignorePath: string, path: string): boolean {
   if (path === ignorePath) return true;
   if (a === b) return true;
@@ -205,6 +195,16 @@ export function paramsChangeAffectsMeasurement(prev: ParamsJson, next: ParamsJso
   return !deepEqualIgnoring(prev, next, "simulation.time_scale", "");
 }
 
+/**
+ * Whether applying `newParams` over `oldParams` needs a full simulation reset (`InitMessage`)
+ * rather than a hot apply (`SetParamsMessage`) -- true if any field marked `resetRequired: true`
+ * in `SCHEMA` actually changed value. Returns the *label* of the first such field found (for a
+ * status message naming the cause), or `null` if every changed field can be hot-applied.
+ *
+ * Deliberately walks `SCHEMA`, not a generic deep-diff of the two param trees: fields not exposed
+ * in the UI (e.g. `simulation.pbf_iterations`, `slurry.rheology`) cannot have changed via this panel,
+ * and a generic diff would have no `resetRequired` annotation for them to consult anyway.
+ */
 export function paramsChangeRequiresReset(oldParams: ParamsJson, newParams: ParamsJson): string | null {
   for (const field of SCHEMA) {
     if (!field.resetRequired) continue;

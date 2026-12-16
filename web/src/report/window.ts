@@ -29,3 +29,45 @@ export function windowSecondsFromRevs(
   const origin = Number.isFinite(originS) && originS > 0 ? originS : 0;
   return { valid: true, warmupS: origin + warm * secPerRev, endS: meas > 0 ? origin + (warm + meas) * secPerRev : 0 };
 }
+
+export interface ReportWindowText {
+  /** Window settings as durations counted from the measurement origin. */
+  setting: string;
+  /** Sentence stating that the measurement was restarted mid-run, or null if it covers the run from t = 0. */
+  restartNote: string | null;
+}
+
+/**
+ * Describes the report window for the PDF. `warmupS`/`endS` are absolute sim times (as produced by
+ * `windowSecondsFromRevs`), so `originS` is subtracted to get the warm-up and end durations.
+ */
+export function describeReportWindow(
+  window: { warmupS: number; endS: number },
+  originS = 0,
+  warmupRev?: number,
+  measureRev?: number,
+  rpm?: number | null,
+): ReportWindowText {
+  const origin = Number.isFinite(originS) && originS > 0 ? originS : 0;
+  const warmupS = Math.max(0, window.warmupS - origin);
+  const endText = window.endS > 0 ? `${(window.endS - origin).toFixed(1)} s` : "none";
+  const revsKnown =
+    warmupRev !== undefined &&
+    measureRev !== undefined &&
+    Number.isFinite(warmupRev) &&
+    Number.isFinite(measureRev) &&
+    rpm !== undefined &&
+    rpm !== null &&
+    rpm > 0;
+  const setting = revsKnown
+    ? `warm-up ${warmupRev.toFixed(1)} rev (${warmupS.toFixed(1)} s), end ` +
+      (window.endS > 0 ? `${(warmupRev + measureRev).toFixed(1)} rev (${endText})` : "none") +
+      ` at ${rpm.toFixed(1)} rpm`
+    : `warm-up ${warmupS.toFixed(1)} s, end ${endText}`;
+  const restartNote =
+    origin > 0
+      ? `Measurement restarted at t = ${origin.toFixed(1)} s (parameters changed while running); ` +
+        "warm-up and end are counted from there."
+      : null;
+  return { setting, restartNote };
+}

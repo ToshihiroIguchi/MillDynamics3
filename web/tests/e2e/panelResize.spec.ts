@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openParamsPanel } from "../helpers/panels";
+import { openMetricsPanel, openParamsPanel } from "../helpers/panels";
 
 test("params panel splitter resizes by drag and resets on double-click", async ({ page }) => {
   await page.addInitScript(() => localStorage.removeItem("milldynamics.paramsPanelWidth"));
@@ -24,6 +24,9 @@ test("params panel splitter resizes by drag and resets on double-click", async (
   const after = (await panel.boundingBox())!.width;
   expect(Math.abs(after - before - 100)).toBeLessThan(6);
 
+  const saved = await page.evaluate(() => localStorage.getItem("milldynamics.paramsPanelWidth"));
+  expect(Math.abs(Number(saved) - after)).toBeLessThan(2);
+
   await handle.focus();
   await page.keyboard.press("ArrowLeft");
   const keyed = (await panel.boundingBox())!.width;
@@ -32,4 +35,17 @@ test("params panel splitter resizes by drag and resets on double-click", async (
   await handle.dblclick();
   const reset = (await panel.boundingBox())!.width;
   expect(Math.round(reset)).toBe(520);
+});
+
+test("default panel widths shrink so the scene stays usable on a small viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto("/");
+  await openParamsPanel(page);
+  await openMetricsPanel(page);
+  await expect.poll(async () => (await page.locator(".scene-wrap").boundingBox())!.width).toBeGreaterThanOrEqual(319);
+
+  // Growing the window brings the default widths back.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(async () => Math.round((await page.locator("#params-panel").boundingBox())!.width)).toBe(520);
+  await expect.poll(async () => Math.round((await page.locator("#metrics-panel").boundingBox())!.width)).toBe(440);
 });

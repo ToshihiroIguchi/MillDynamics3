@@ -21,9 +21,6 @@ body {
   flex: 1;
   min-width: 0;
   position: relative;
-  /* Size container so the speed badge can drop below the toolbar when the scene is narrow (see
-     the @container rule after .hud-speed-badge). Only inline-size containment: height is untouched. */
-  container-type: inline-size;
 }
 
 #scene {
@@ -140,13 +137,25 @@ body.is-resizing-panels {
   }
 }
 
-.toolbar {
+/* Top bar of the scene: toolbar on the left, speed badge on the right. The badge wraps to a second
+   row when the toolbar's actual width plus the badge's basis do not fit. */
+.scene-top {
   position: absolute;
   top: 12px;
   left: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  pointer-events: none;
+}
+
+.toolbar {
   display: flex;
   gap: 8px;
-  z-index: 10;
+  pointer-events: auto;
 }
 
 .toolbar-icon-btn {
@@ -227,26 +236,14 @@ body.is-resizing-panels {
 }
 
 .hud-speed-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 10;
+  /* 390px = the longest badge text ("SLOW MOTION 0.05x -- 12250/245000 sub-steps/s"). Wrapping uses
+     this basis, not the current text, so the badge cannot jump between rows as the text changes.
+     Very narrow scenes shrink it, and the text gets an ellipsis. */
+  flex: 1 1 390px;
+  min-width: 0;
+  justify-content: flex-end;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  /* Very narrow scenes: let the text box shrink (ellipsis) instead of overflowing the left edge. */
-  max-width: calc(100% - 24px);
-}
-
-/* Toolbar (232px, 6 buttons) and the longest realistic badge ("SLOW MOTION 0.05x -- 12250/245000
-   sub-steps/s", ~390px) share the top row only when the scene is at least 232 + 390 + 12 + 12 + 16
-   = 662px wide (rounded up). Below that the badge moves to a second row under the toolbar
-   (12px top + 32px toolbar height + 8px gap). Depends on the container width only, never on the
-   current text, so it cannot flip back and forth as the text changes. */
-@container (max-width: 670px) {
-  .hud-speed-badge {
-    top: 52px;
-  }
 }
 
 .hud-speed {

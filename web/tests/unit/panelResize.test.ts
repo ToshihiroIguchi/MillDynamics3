@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPanelWidth, maxPanelWidth } from "../../src/ui/panelResize";
+import { clampPanelWidth, fitPanelWidths, maxPanelWidth } from "../../src/ui/panelResize";
 
 describe("panel resize clamp", () => {
   it("keeps the scene at least 320px wide given the other panel", () => {
@@ -21,5 +21,23 @@ describe("panel resize clamp", () => {
   it("rounds and tolerates non-finite input", () => {
     expect(clampPanelWidth(400.6, 1600, 0)).toBe(401);
     expect(clampPanelWidth(Number.NaN, 1600, 0)).toBe(240);
+  });
+});
+
+describe("fitPanelWidths", () => {
+  it("leaves widths that already fit", () => {
+    expect(fitPanelWidths(520, 440, 1600)).toEqual({ params: 520, metrics: 440 });
+  });
+
+  it("shrinks both panels until the scene keeps 320px", () => {
+    const fit = fitPanelWidths(520, 440, 1100);
+    expect(fit.params + fit.metrics).toBeLessThanOrEqual(780);
+    expect(fit.params).toBeGreaterThan(fit.metrics);
+    expect(fit.metrics).toBeGreaterThanOrEqual(240);
+  });
+
+  it("ignores a hidden panel and stops at the minimum width", () => {
+    expect(fitPanelWidths(900, 0, 1000)).toEqual({ params: 680, metrics: 0 });
+    expect(fitPanelWidths(520, 440, 500)).toEqual({ params: 240, metrics: 240 });
   });
 });

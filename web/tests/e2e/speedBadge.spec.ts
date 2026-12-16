@@ -27,7 +27,7 @@ test("speed badge dot and bar stay put while the badge text changes length", asy
   expect(spread.dot).toBeLessThan(0.5);
 });
 
-// Longest realistic badge text; the CSS container breakpoint (styles.css, @container) is computed from it.
+// Longest realistic badge text; the badge's flex basis (styles.css) is sized for it.
 const LONGEST_TEXT = "SLOW MOTION 0.05x -- 12250/245000 sub-steps/s";
 
 async function boxes(page: Page) {
@@ -67,6 +67,7 @@ test("speed badge shares the toolbar row on a wide scene and never overlaps the 
 
   b = await boxes(page);
   expect(intersects(b.toolbar, b.badge)).toBe(false);
+  expect(b.badge.y).toBeGreaterThanOrEqual(b.toolbar.y + b.toolbar.height);
 
   // Same with the longest text injected (the HUD rewrites the text periodically, so re-inject right before measuring).
   const withLongest = await page.evaluate((text) => {

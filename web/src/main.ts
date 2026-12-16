@@ -117,9 +117,9 @@ function togglePlay(): boolean {
 // population) unless the change actually needs a reset (params/schema.ts's
 // `paramsChangeRequiresReset`, e.g. drum diameter or media geometry), in which case it falls back
 // to "init" like the Reset button always does. `state.params` is updated locally right away on the
-// hot path since the worker sends no reply to "setParams" to update it from (unlike "init"'s
-// "ready" message) -- the value being applied is already authoritative, constructed by the panel
-// from the form the user just submitted.
+// hot path: the value being applied is already authoritative, constructed by the panel from the
+// form the user just submitted. The worker's "paramsApplied" reply carries no params; it only
+// reports the sim time at which they took effect, so the measurement can restart from there.
 const paramsPanelEl = document.querySelector<HTMLElement>("#params-panel");
 if (!paramsPanelEl) {
   throw new Error("Missing #params-panel element");
@@ -135,7 +135,8 @@ const paramsPanel = createParamsPanel(paramsPanelEl, (params) => {
     const restartMeasurement = state.params ? paramsChangeAffectsMeasurement(state.params, params) : false;
     state.params = params;
     send({ type: "setParams", params, restartMeasurement });
-    // No "ready" reply follows a hot "setParams" (unlike "init"), so the panel's status indicator
+    // No "ready" reply follows a hot "setParams" (unlike "init"; "paramsApplied" only restarts the
+    // measurement), so the panel's status indicator
     // would otherwise stay stuck on "Edited -- not applied" even though the apply succeeded --
     // restore it to "Applied" here, mirroring the "ready" handler above.
     paramsPanel.setParams(params);
@@ -221,11 +222,14 @@ const toolbar = createToolbar({
   onToggleRecord: toggleRecord,
   recordingSupported: recorder.isSupported(),
 });
-sceneWrap.appendChild(toolbar.el);
-
 const hud = createHud();
 sceneWrap.appendChild(hud.el);
-sceneWrap.appendChild(hud.speedEl);
+// Toolbar and speed badge share one wrapping row, so the badge drops below the toolbar whenever the
+// scene is too narrow for both (styles.css, .scene-top).
+const sceneTop = document.createElement("div");
+sceneTop.className = "scene-top";
+sceneTop.append(toolbar.el, hud.speedEl);
+sceneWrap.appendChild(sceneTop);
 
 /** Pauses the simulation programmatically (not via the toolbar button's own click), mirroring
  * `togglePlay`'s "pause" branch exactly -- same `state.running` update, same `send({type:
