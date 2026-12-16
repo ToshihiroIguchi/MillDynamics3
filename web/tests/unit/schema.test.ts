@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUPS, getPath, paramsChangeRequiresReset, withPath, type FieldSchema, SCHEMA } from "../../src/params/schema";
+import { GROUPS, getPath, paramsChangeAffectsMeasurement, paramsChangeRequiresReset, withPath, type FieldSchema, SCHEMA } from "../../src/params/schema";
 import type { ParamsJson } from "../../src/protocol";
 
 // A minimal but structurally-real params tree: one representative field per group SCHEMA
@@ -41,6 +41,44 @@ function baseParams(): ParamsJson {
     },
   };
 }
+
+describe("paramsChangeAffectsMeasurement", () => {
+  it("is false for identical params", () => {
+    expect(paramsChangeAffectsMeasurement(baseParams(), baseParams())).toBe(false);
+  });
+
+  it("is false when only simulation.time_scale changed", () => {
+    const before = baseParams();
+    expect(paramsChangeAffectsMeasurement(before, withPath(before, "simulation.time_scale", 0.25))).toBe(false);
+  });
+
+  it("is true when a physics field changed", () => {
+    const before = baseParams();
+    expect(paramsChangeAffectsMeasurement(before, withPath(before, "mill.speed_value", 45))).toBe(true);
+    expect(paramsChangeAffectsMeasurement(before, withPath(before, "simulation.substeps", 4))).toBe(true);
+  });
+
+  it("is true when time_scale and another field changed together", () => {
+    const before = baseParams();
+    const after = withPath(withPath(before, "simulation.time_scale", 2), "slurry.viscosity_pa_s", 10);
+    expect(paramsChangeAffectsMeasurement(before, after)).toBe(true);
+  });
+
+  it("is independent of key order", () => {
+    const before = baseParams();
+    const after = JSON.parse(JSON.stringify(before)) as ParamsJson;
+    const mill = after.mill as Record<string, unknown>;
+    after.mill = Object.fromEntries(Object.entries(mill).reverse());
+    expect(paramsChangeAffectsMeasurement(before, after)).toBe(false);
+  });
+
+  it("is true when a key is added or removed", () => {
+    const before = baseParams();
+    const after = JSON.parse(JSON.stringify(before)) as ParamsJson;
+    (after.mill as Record<string, unknown>).extra = 1;
+    expect(paramsChangeAffectsMeasurement(before, after)).toBe(true);
+  });
+});
 
 describe("paramsChangeRequiresReset", () => {
   it("returns null when nothing changed", () => {

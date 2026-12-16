@@ -220,6 +220,7 @@ scope.onmessage = (event) => {
         try {
           sim.setParams(JSON.stringify(msg.params));
           syncCachedParams(msg.params);
+          post({ type: "paramsApplied", simTime: sim.simTime(), restartMeasurement: msg.restartMeasurement ?? false });
         } catch (err) {
           post({ type: "error", message: String(err) });
         }

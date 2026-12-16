@@ -44,6 +44,12 @@ import { drawSparkline } from "./sparkline";
 export interface MetricsPanel {
   update(state: AppState, fps: number, nowMs: number): void;
   reset(): void;
+  /**
+   * Restarts the *measurement* (history, report aggregator, report window) without touching the
+   * simulation: called when hot-applied parameters changed the physics. The report window becomes
+   * [originSimTime + warm-up, originSimTime + warm-up + measure].
+   */
+  restartMeasurement(originSimTime: number): void;
 }
 
 /** Same defensive-cast pattern as ui/hud.ts's `millOf`: pulls the bits of `params.mill` this
@@ -304,6 +310,12 @@ export function createMetricsPanel(
   revNote.className = "metrics-note";
   reportSection.appendChild(revNote);
 
+  // Shown only after a hot parameter change restarted the measurement (hidden again by reset()).
+  const restartNote = document.createElement("div");
+  restartNote.className = "metrics-note";
+  restartNote.hidden = true;
+  reportSection.appendChild(restartNote);
+
   const generateReportButton = document.createElement("button");
   generateReportButton.type = "button";
   generateReportButton.className = "metrics-export metrics-report-generate";
@@ -338,6 +350,13 @@ export function createMetricsPanel(
   let reportArmed = true;
   let windowComplete = false;
   let lastAggregatedMetrics: AppState["metrics"] = null;
+  // Sim time at which the current measurement started (0 = from the simulation start). The report
+  // window is [origin + warm-up, origin + warm-up + measure].
+  let measurementOriginS = 0;
+  // After a measurement restart, frames may still carry the pre-restart (throttled) metrics object:
+  // skip history/aggregation until a different object arrives.
+  let awaitingFreshMetrics = false;
+  let staleMetrics: AppState["metrics"] = null;
   let latestState: AppState | null = null;
   let latestRpm: number | null = null;
   // Rpm the aggregator window was last computed for (recomputed when the drum speed changes).
@@ -350,7 +369,10 @@ export function createMetricsPanel(
   function refreshReportUi(): void {
     let note: string;
     if (latestRpm === null || latestRpm <= 0) note = "Set a drum speed > 0";
-    else if (reportEndTimeS <= 0) note = `= ${reportWarmupS.toFixed(1)} s warm-up, no end time set.`;
+    else if (measurementOriginS > 0) {
+      const from = `= ${(reportWarmupS - measurementOriginS).toFixed(1)} s warm-up from t = ${measurementOriginS.toFixed(1)} s`;
+      note = reportEndTimeS <= 0 ? `${from}, no end time set.` : `${from}, window ends at ${reportEndTimeS.toFixed(1)} s`;
+    } else if (reportEndTimeS <= 0) note = `= ${reportWarmupS.toFixed(1)} s warm-up, no end time set.`;
     else note = `= ${reportWarmupS.toFixed(1)} s warm-up, window ends at ${reportEndTimeS.toFixed(1)} s`;
     if (revNote.textContent !== note) revNote.textContent = note;
     const label = windowComplete ? "Report window complete \u2013 download report" : GENERATE_LABEL;
@@ -364,7 +386,7 @@ export function createMetricsPanel(
   }
 
   function applyWindowInputs(): void {
-    const w = windowSecondsFromRevs(Number(reportWarmupInput.value), Number(reportEndTimeInput.value), latestRpm);
+    const w = windowSecondsFromRevs(Number(reportWarmupInput.value), Number(reportEndTimeInput.value), latestRpm, measurementOriginS);
     windowRpm = latestRpm;
     reportWarmupS = w.warmupS;
     reportEndTimeS = w.endS;
@@ -701,7 +723,9 @@ export function createMetricsPanel(
     // collision_rate while coarse-grained) is sampled as `null`, so its sparkline/CSV column shows
     // a gap/empty cell rather than a value that can't be compared to a real mill.
     latestValues = values;
-    history.push(state.simTime, values);
+    const staleSample = awaitingFreshMetrics && state.metrics === staleMetrics;
+    if (awaitingFreshMetrics && !staleSample) awaitingFreshMetrics = false;
+    if (!staleSample) history.push(state.simTime, values);
     lastSimTime = state.simTime;
     exportButton.disabled = history.length === 0;
     latestState = state;
@@ -888,6 +912,31 @@ export function createMetricsPanel(
       windowComplete = false;
       clearEndSnapshot();
       lastAggregatedMetrics = null;
+      awaitingFreshMetrics = false;
+      staleMetrics = null;
+      restartNote.hidden = true;
+      if (measurementOriginS !== 0) {
+        measurementOriginS = 0;
+        applyWindowInputs();
+        // applyWindowInputs compares against the pre-reset sim time; the fresh run starts below it.
+        windowComplete = false;
+        clearEndSnapshot();
+      }
+      refreshReportUi();
+    },
+    restartMeasurement(originSimTime: number): void {
+      history.reset();
+      reportAggregator.reset();
+      measurementOriginS = Number.isFinite(originSimTime) && originSimTime > 0 ? originSimTime : 0;
+      // The next frames may still carry the metrics object produced before the change.
+      staleMetrics = latestState?.metrics ?? null;
+      lastAggregatedMetrics = staleMetrics;
+      awaitingFreshMetrics = true;
+      applyWindowInputs(); // re-arms the end trigger, recomputes the window from the new origin
+      windowComplete = false;
+      clearEndSnapshot();
+      restartNote.textContent = `Measurement restarted at t = ${measurementOriginS.toFixed(1)} s (parameters changed while running)`;
+      restartNote.hidden = false;
       refreshReportUi();
     },
   };

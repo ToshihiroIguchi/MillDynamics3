@@ -1,10 +1,11 @@
 import { FrameRequestGate } from "./frameGate";
 import { CanvasRenderer, type LiftersRenderState } from "./render/canvas";
 import type { FrameMessage, MainToWorkerMessage, ParamsJson, WorkerToMainMessage } from "./protocol";
-import { paramsChangeRequiresReset } from "./params/schema";
+import { paramsChangeAffectsMeasurement, paramsChangeRequiresReset } from "./params/schema";
 import { createInitialState } from "./state";
 import { createHud } from "./ui/hud";
 import { createMetricsPanel } from "./ui/metricsPanel";
+import { initPanelResizers } from "./ui/panelResize";
 import { createParamsPanel } from "./ui/paramsPanel";
 import { createToolbar } from "./ui/toolbar";
 import { WebCodecsCanvasRecorder } from "./video/recorder";
@@ -95,6 +96,9 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
     case "frameSkipped":
       gate.settle(msg.requestId);
       break;
+    case "paramsApplied":
+      if (msg.restartMeasurement) metricsPanel.restartMeasurement(msg.simTime);
+      break;
     case "error":
       console.error("[mill-worker]", msg.message);
       paramsPanel.showError(msg.message);
@@ -128,8 +132,9 @@ const paramsPanel = createParamsPanel(paramsPanelEl, (params) => {
     send({ type: "init", params });
   } else {
     console.info("[params] hot-applying (no reset)");
+    const restartMeasurement = state.params ? paramsChangeAffectsMeasurement(state.params, params) : false;
     state.params = params;
-    send({ type: "setParams", params });
+    send({ type: "setParams", params, restartMeasurement });
     // No "ready" reply follows a hot "setParams" (unlike "init"), so the panel's status indicator
     // would otherwise stay stuck on "Edited -- not applied" even though the apply succeeded --
     // restore it to "Applied" here, mirroring the "ready" handler above.
@@ -167,6 +172,9 @@ function setParamsPanelCollapsed(collapsed: boolean): void {
 
 const initialParamsVisible = false;
 setParamsPanelCollapsed(!initialParamsVisible);
+
+// Drag-to-resize splitters for both side panels (widths persisted in localStorage).
+initPanelResizers();
 
 function toggleParamsPanel(): boolean {
   const wasCollapsed = document.body.classList.contains("params-collapsed");

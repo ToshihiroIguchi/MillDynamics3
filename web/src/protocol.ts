@@ -26,6 +26,12 @@ export interface SetParamsMessage {
    * apply live.
    */
   params: ParamsJson;
+  /**
+   * True when the change affects physics/results (anything other than pure playback speed): the
+   * worker echoes it back in `ParamsAppliedMessage` so the main thread can restart the metrics
+   * measurement at the sim time the new params took effect.
+   */
+  restartMeasurement?: boolean;
 }
 
 export interface PlayMessage {
@@ -122,4 +128,20 @@ export interface FrameSkippedMessage {
   requestId: number;
 }
 
-export type WorkerToMainMessage = ReadyMessage | FrameMessage | ErrorMessage | FrameSkippedMessage;
+/**
+ * Posted after a hot `setParams` was applied. Worker message ordering is preserved, so every frame
+ * received after this message was simulated with the new params; `simTime` is the sim time at which
+ * they took effect.
+ */
+export interface ParamsAppliedMessage {
+  type: "paramsApplied";
+  simTime: number;
+  restartMeasurement: boolean;
+}
+
+export type WorkerToMainMessage =
+  | ReadyMessage
+  | FrameMessage
+  | ErrorMessage
+  | FrameSkippedMessage
+  | ParamsAppliedMessage;

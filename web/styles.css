@@ -33,7 +33,6 @@ body {
   width: 440px;
   flex: none;
   overflow-y: auto;
-  border-left: 1px solid #3a4048;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   background: #12161c;
@@ -47,7 +46,6 @@ body.panel-collapsed .metrics-panel {
   width: 520px;
   flex: none;
   overflow-y: auto;
-  border-right: 1px solid #3a4048;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   background: #12161c;
@@ -57,7 +55,49 @@ body.params-collapsed .params-panel {
   display: none;
 }
 
+/* Splitter between a side panel and the scene. 6px hit area overlapped onto its neighbours via
+   negative margins (net layout width 0), with a 1px centred line that replaces the panels' own
+   borders. */
+.panel-resizer {
+  flex: none;
+  position: relative;
+  z-index: 5;
+  width: 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(to right, transparent 2px, #3a4048 2px, #3a4048 3px, transparent 3px);
+  outline: none;
+}
+
+.panel-resizer:hover,
+.panel-resizer.is-active,
+.panel-resizer:focus-visible {
+  background: linear-gradient(to right, transparent 1px, #e8a33d 1px, #e8a33d 4px, transparent 4px);
+}
+
+body.params-collapsed .panel-resizer[data-panel="params"],
+body.panel-collapsed .panel-resizer[data-panel="metrics"] {
+  display: none;
+}
+
+body.is-resizing-panels {
+  cursor: col-resize;
+  user-select: none;
+}
+
 @media (max-width: 800px) {
+  .panel-resizer {
+    display: none !important;
+  }
+
+  /* Inline widths set by ui/panelResize.ts must not break the stacked layout. Handled in CSS
+     (not by clearing them in TS) so the user's width returns when the window widens again. */
+  .params-panel,
+  .metrics-panel {
+    width: auto !important;
+  }
+
   .app {
     flex-direction: column;
   }

@@ -180,6 +180,31 @@ export const SCHEMA: FieldSchema[] = [
  * in the UI (e.g. `simulation.pbf_iterations`, `slurry.rheology`) cannot have changed via this panel,
  * and a generic diff would have no `resetRequired` annotation for them to consult anyway.
  */
+function deepEqualIgnoring(a: unknown, b: unknown, ignorePath: string, path: string): boolean {
+  if (path === ignorePath) return true;
+  if (a === b) return true;
+  if (typeof a === "number" && typeof b === "number") return Number.isNaN(a) && Number.isNaN(b);
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(ra), ...Object.keys(rb)]);
+  for (const key of keys) {
+    const child = path === "" ? key : `${path}.${key}`;
+    if (!deepEqualIgnoring(ra[key], rb[key], ignorePath, child)) return false;
+  }
+  return true;
+}
+
+/**
+ * True when a hot-applied change can affect physics/results, i.e. anything other than
+ * `simulation.time_scale` (pure playback speed). Used to decide whether the metrics measurement
+ * must restart. Order-independent deep comparison of the two JSON trees.
+ */
+export function paramsChangeAffectsMeasurement(prev: ParamsJson, next: ParamsJson): boolean {
+  return !deepEqualIgnoring(prev, next, "simulation.time_scale", "");
+}
+
 export function paramsChangeRequiresReset(oldParams: ParamsJson, newParams: ParamsJson): string | null {
   for (const field of SCHEMA) {
     if (!field.resetRequired) continue;
